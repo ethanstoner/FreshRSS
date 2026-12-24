@@ -112,6 +112,34 @@ final class dotNotationUtilTest extends \PHPUnit\Framework\TestCase {
 			'markup &lt; &amp; &gt; &quot;text&quot; ]]&gt; closing', $rss);
 	}
 
+	public static function testConvertJsonToRssKeepsItemsWithoutUrl(): void {
+		FreshRSS_Context::initSystem();
+		Minz_Translate::init('en');
+		$json = <<<json
+		{
+			"items": [
+				{"id": "1", "title": "With URL", "url": "https://example.net/1"},
+				{"id": "2", "content_text": "A note without its own page"},
+				{"id": "3"}
+			]
+		}
+		json;
+		$jf = json_decode($json, true);
+		self::assertIsArray($jf);
+		$rss = FreshRSS_dotNotation_Util::convertJsonToRss($jf, 'https://example.net/', [
+			'item' => 'items',
+			'itemTitle' => 'title',
+			'itemUri' => 'url',
+			'itemContent' => 'content_text',
+			'itemUid' => 'id',
+		], 'Test');
+		self::assertIsString($rss);
+		self::assertStringContainsString('<guid isPermaLink="false">1</guid>', $rss);
+		self::assertStringContainsString('A note without its own page', $rss);
+		self::assertStringContainsString('<guid isPermaLink="false">2</guid>', $rss);
+		self::assertStringNotContainsString('<guid isPermaLink="false">3</guid>', $rss, 'Items without any title, content, or link are skipped');
+	}
+
 	public static function testConvertJsonToRssKeepsAttachments(): void {
 		FreshRSS_Context::initSystem();
 		Minz_Translate::init('en');
