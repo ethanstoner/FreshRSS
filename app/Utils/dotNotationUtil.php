@@ -112,6 +112,28 @@ final class FreshRSS_dotNotation_Util
 	}
 
 	/**
+	 * Get the names of the authors of a JSON Feed, or of one of its items:
+	 * from a list of authors (JSON Feed 1.1), or otherwise from a single author (JSON Feed 1.0)
+	 *
+	 * @param \ArrayAccess<string,mixed>|array<string,mixed>|mixed $array
+	 * @param array<string,string> $dotNotation
+	 * @return list<string>
+	 */
+	private static function getAuthors($array, array $dotNotation): array {
+		$names = [];
+		$authors = self::get($array, $dotNotation['itemAuthors'] ?? '');
+		foreach (is_array($authors) ? $authors : [] as $author) {
+			$names[] = self::getString($author, $dotNotation['itemAuthorsName'] ?? '') ?? '';
+		}
+		$names = array_values(array_filter($names, static fn(string $name): bool => trim($name) !== ''));
+		if ($names === [] && isset($dotNotation['itemAuthor'])) {
+			$name = self::getString($array, $dotNotation['itemAuthor']) ?? '';
+			$names = trim($name) === '' ? [] : [$name];
+		}
+		return $names;
+	}
+
+	/**
 	 * Convert a JSON object to a RSS document
 	 * mapping fields from the JSON object into RSS equivalents
 	 * according to the dot-separated paths
@@ -244,6 +266,11 @@ final class FreshRSS_dotNotation_Util
 				}
 				$rssItem['content'] = str_replace(']]>', ']]&gt;', $rssItem['content']);
 				$entry = FreshRSS_Entry::fromArray($rssItem);
+				if (isset($dotNotation['itemAuthors'])) {
+					// The authors of the feed are the default ones for its items
+					$authors = self::getAuthors($jsonItem, $dotNotation) ?: self::getAuthors($jf, $dotNotation);
+					$entry->_authors(Minz_Helper::htmlspecialchars_utf8($authors));
+				}
 				if (!empty($enclosures)) {
 					$entry->_attribute('enclosures', $enclosures);
 				}

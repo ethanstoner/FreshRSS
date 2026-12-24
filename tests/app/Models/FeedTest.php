@@ -128,6 +128,42 @@ final class FeedTest extends \PHPUnit\Framework\TestCase {
 		self::assertSame($url, $feed->name(raw: true));
 	}
 
+	public function test_loadJson_keepsAuthorsOfJsonFeed(): void {
+		Minz_Translate::init('en');
+		$feed = new FreshRSS_Feed('https://example.net/feed.json', validate: false);
+		$feed->_kind(FreshRSS_Feed::KIND_JSONFEED);
+
+		$cacheFile = $feed->cacheFilename();
+		self::assertNotFalse(file_put_contents($cacheFile, <<<'JSON'
+			{
+				"version": "https://jsonfeed.org/version/1.1",
+				"title": "Test",
+				"authors": [{"name": "Default Author"}],
+				"items": [
+					{"id": "1", "url": "https://example.net/1", "authors": [{"name": "Ada & Co"}, {"url": "https://example.net/"}, {"name": "Bob"}]},
+					{"id": "2", "url": "https://example.net/2", "author": {"name": "Single Author"}},
+					{"id": "3", "url": "https://example.net/3"}
+				]
+			}
+			JSON));
+		try {
+			$simplePie = $feed->loadJson();
+		} finally {
+			unlink($cacheFile);
+		}
+		self::assertNotNull($simplePie);
+		$authors = [];
+		foreach ($feed->loadEntries($simplePie) as $entry) {
+			$authors[$entry->guid()] = $entry->authors();
+		}
+		ksort($authors);
+		self::assertSame([
+			1 => ['Ada &amp; Co', 'Bob'],
+			2 => ['Single Author'],
+			3 => ['Default Author'],
+		], $authors);
+	}
+
 	/** The charset of the page is only declared in its HTML, not over HTTP (issue #9678) */
 	public function test_loadHtmlXpath_returnsUtf8ForLegacyCharsetDeclaredInHtml(): void {
 		Minz_Translate::init('en');
